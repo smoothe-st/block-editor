@@ -32,3 +32,8 @@ Thumbs.db
 *.log
 npm-debug.log*
 pnpm-debug.log*
+
+# Local directories
+.augment/
+.claude/
+html/
