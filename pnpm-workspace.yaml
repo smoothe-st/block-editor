@@ -1,0 +1,13 @@
+packages:
+  # Core library and framework adapters
+  - 'packages/core'
+  - 'packages/react'
+  - 'packages/vue'
+  - 'packages/angular'
+
+  # Shared configuration packages
+  - 'packages/tsconfig'
+  - 'packages/eslint-config'
+
+  # Example applications
+  - 'examples/*'
