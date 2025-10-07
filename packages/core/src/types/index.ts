@@ -3,6 +3,9 @@
  * Based on Gutenberg patterns but framework-agnostic
  */
 
+// Import block types for internal use
+import type { BlockConfiguration as BlockConfigurationType } from '../blocks/types.js'
+
 // ============================================================================
 // Block Types
 // ============================================================================
@@ -50,91 +53,23 @@ export interface BlockInstance<T extends BlockAttributes = BlockAttributes> {
 }
 
 /**
- * Block attribute schema definition
- * Defines validation and source for block attributes
+ * Alias for BlockInstance for convenience
  */
-export interface BlockAttributeSchema<T = unknown> {
-  /** Attribute data type */
-  readonly type: 'string' | 'boolean' | 'number' | 'integer' | 'array' | 'object' | 'null'
+export type Block<T extends BlockAttributes = BlockAttributes> = BlockInstance<T>
 
-  /** Default value */
-  readonly default?: T
-
-  /** Source for parsing (html, attribute, text, query, meta) */
-  readonly source?: 'attribute' | 'text' | 'html' | 'query' | 'meta'
-
-  /** CSS selector for source */
-  readonly selector?: string
-
-  /** HTML attribute name for source */
-  readonly attribute?: string
-
-  /** Query schema for nested attributes */
-  readonly query?: Record<string, BlockAttributeSchema>
-
-  /** Valid enum values */
-  readonly enum?: readonly T[]
-
-  /** Required field */
-  readonly required?: boolean
-}
-
-/**
- * Block configuration for registration
- * Defines how a block behaves and renders
- */
-export interface BlockConfiguration<T extends BlockAttributes = BlockAttributes> {
-  /** Block type identifier */
-  readonly type: BlockType
-
-  /** Display title */
-  readonly title: string
-
-  /** Category for grouping */
-  readonly category: string
-
-  /** Description */
-  readonly description?: string
-
-  /** Keywords for search */
-  readonly keywords?: readonly string[]
-
-  /** Icon (string or component) */
-  readonly icon?: string | unknown
-
-  /** Attribute schema */
-  readonly attributes?: Record<keyof T, BlockAttributeSchema>
-
-  /** Parent block types (restrict where this can be used) */
-  readonly parent?: readonly BlockType[]
-
-  /** Supports configuration */
-  readonly supports?: BlockSupports
-
-  /** Example usage */
-  readonly example?: BlockExample<T>
-}
-
-/**
- * Block supports - features that can be enabled/disabled
- */
-export interface BlockSupports {
-  readonly align?: boolean | readonly string[]
-  readonly anchor?: boolean
-  readonly className?: boolean
-  readonly html?: boolean
-  readonly inserter?: boolean
-  readonly multiple?: boolean
-  readonly reusable?: boolean
-}
-
-/**
- * Example configuration for block preview
- */
-export interface BlockExample<T extends BlockAttributes = BlockAttributes> {
-  readonly attributes?: Partial<T>
-  readonly innerBlocks?: BlockExample[]
-}
+// Re-export comprehensive block types from blocks module
+export type {
+  AttributeSource,
+  AttributeDefinition,
+  BlockConfiguration,
+  BlockSupports,
+  BlockTransform,
+  BlockVariation,
+  BlockCategory,
+  ValidationResult,
+  ValidationError,
+  ValidationContext,
+} from '../blocks/types.js'
 
 // ============================================================================
 // Document Types
@@ -302,27 +237,53 @@ export interface Transaction {
 // ============================================================================
 
 /**
- * Command context passed to command handlers
+ * Command handler function
+ * Returns true if command was executed, false otherwise
  */
-export interface CommandContext {
-  readonly document: Document
-  readonly selection: Selection | null
-}
+export type CommandHandler = (
+  editor: unknown,
+  ...args: unknown[]
+) => boolean | Promise<boolean>
 
 /**
- * Command handler function
+ * Conditional function for commands
+ * Determines if command is available
  */
-export type CommandHandler = (context: CommandContext, ...args: unknown[]) => Transaction | null
+export type CommandCondition = (editor: unknown) => boolean
 
 /**
  * Command definition
  */
-export interface Command {
+export interface CommandDefinition {
   readonly name: string
-  readonly label?: string
-  readonly description?: string
   readonly handler: CommandHandler
-  readonly shortcut?: string
+  readonly description?: string
+  readonly keybinding?: string
+  readonly when?: CommandCondition
+}
+
+// ============================================================================
+// Editor Configuration
+// ============================================================================
+
+/**
+ * Editor configuration options
+ */
+export interface EditorConfig {
+  /** Initial document */
+  readonly document?: Document
+  /** Initial editor state */
+  readonly initialState?: Partial<EditorState>
+  /** History configuration */
+  readonly history?: {
+    readonly maxSize?: number
+    readonly groupingDelay?: number
+    readonly collapseAdjacentTextChanges?: boolean
+  }
+  /** Plugins to initialize */
+  readonly plugins?: readonly Plugin[]
+  /** Enable debug mode */
+  readonly debug?: boolean
 }
 
 // ============================================================================
@@ -335,8 +296,8 @@ export interface Command {
 export interface Plugin {
   readonly name: string
   readonly version: string
-  readonly commands?: readonly Command[]
-  readonly blocks?: readonly BlockConfiguration[]
+  readonly commands?: readonly CommandDefinition[]
+  readonly blocks?: readonly BlockConfigurationType[]
   readonly init?: (editor: unknown) => void | Promise<void>
   readonly destroy?: () => void | Promise<void>
 }
@@ -356,31 +317,170 @@ export interface PluginRegistry {
 // ============================================================================
 
 /**
- * Event types emitted by the editor
+ * Editor state for event payloads
  */
-export type EditorEventType =
-  | 'document:init'
-  | 'document:change'
-  | 'document:serialize'
-  | 'selection:change'
-  | 'transaction:apply'
-  | 'block:insert'
-  | 'block:remove'
-  | 'block:update'
+export interface EditorState {
+  readonly document: Document
+  readonly selection: Selection | null
+  readonly metadata: {
+    readonly version: string
+    readonly lastModified: number
+    readonly transactionCount: number
+  }
+}
 
 /**
- * Event payload
+ * State change event payload
  */
-export interface EditorEvent<T = unknown> {
-  readonly type: EditorEventType
-  readonly timestamp: number
-  readonly data: T
+export interface StateChangeEvent {
+  readonly prevState: EditorState
+  readonly state: EditorState
+  readonly transaction: Transaction
+}
+
+/**
+ * Transaction before event payload
+ */
+export interface TransactionBeforeEvent {
+  readonly transaction: Transaction
+  readonly state: EditorState
+}
+
+/**
+ * Transaction after event payload
+ */
+export interface TransactionAfterEvent {
+  readonly transaction: Transaction
+  readonly prevState: EditorState
+  readonly state: EditorState
+}
+
+/**
+ * Document change event payload
+ */
+export interface DocumentChangeEvent {
+  readonly document: Document
+  readonly prevDocument: Document
+}
+
+/**
+ * Selection change event payload
+ */
+export interface SelectionChangeEvent {
+  readonly selection: Selection | null
+  readonly prevSelection: Selection | null
+}
+
+/**
+ * Command execute event payload
+ */
+export interface CommandExecuteEvent {
+  readonly commandName: string
+  readonly args: readonly unknown[]
+  readonly success: boolean
+}
+
+/**
+ * Block insert event payload
+ */
+export interface BlockInsertEvent {
+  readonly block: BlockInstance
+  readonly parentId: BlockId | null
+  readonly index: number
+}
+
+/**
+ * Block remove event payload
+ */
+export interface BlockRemoveEvent {
+  readonly blockId: BlockId
+  readonly block: BlockInstance
+}
+
+/**
+ * Block update event payload
+ */
+export interface BlockUpdateEvent {
+  readonly blockId: BlockId
+  readonly prevAttributes: BlockAttributes
+  readonly attributes: BlockAttributes
+}
+
+/**
+ * History undo event payload
+ */
+export interface HistoryUndoEvent {
+  readonly transaction: Transaction
+}
+
+/**
+ * History redo event payload
+ */
+export interface HistoryRedoEvent {
+  readonly transaction: Transaction
+}
+
+/**
+ * Block register event payload
+ */
+export interface BlockRegisterEvent {
+  readonly name: string
+  readonly config: unknown
+}
+
+/**
+ * Block unregister event payload
+ */
+export interface BlockUnregisterEvent {
+  readonly name: string
+}
+
+/**
+ * Block category register event payload
+ */
+export interface BlockCategoryRegisterEvent {
+  readonly category: unknown
+}
+
+/**
+ * Event map for type-safe event emitter
+ */
+export interface EventMap {
+  readonly 'state:change': StateChangeEvent
+  readonly 'transaction:before': TransactionBeforeEvent
+  readonly 'transaction:after': TransactionAfterEvent
+  readonly 'document:change': DocumentChangeEvent
+  readonly 'selection:change': SelectionChangeEvent
+  readonly 'command:execute': CommandExecuteEvent
+  readonly 'block:insert': BlockInsertEvent
+  readonly 'block:remove': BlockRemoveEvent
+  readonly 'block:update': BlockUpdateEvent
+  readonly 'history:undo': HistoryUndoEvent
+  readonly 'history:redo': HistoryRedoEvent
+  readonly 'block:register': BlockRegisterEvent
+  readonly 'block:unregister': BlockUnregisterEvent
+  readonly 'block:category:register': BlockCategoryRegisterEvent
 }
 
 /**
  * Event listener function
+ * Returns void, boolean, or Promise of either
+ * Returning false cancels the event
  */
-export type EventListener<T = unknown> = (event: EditorEvent<T>) => void
+export type EventListener<T = unknown> = (
+  event: T
+) => void | boolean | Promise<void | boolean>
+
+/**
+ * Cleanup function returned by event subscriptions
+ */
+export type UnsubscribeFn = () => void
+
+// ============================================================================
+// Validation Types
+// ============================================================================
+
+// ValidationResult is re-exported from blocks/types.js above
 
 // ============================================================================
 // Utility Types
